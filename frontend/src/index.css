@@ -1,0 +1,41 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body, #root {
+  height: 100%;
+  width: 100%;
+}
+
+/* CodeMirror 样式调整 */
+.CodeMirror {
+  height: 100% !important;
+  font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', 'Consolas', monospace;
+  font-size: 14px;
+}
+
+/* 菜单项悬停显示操作按钮 */
+.ant-menu-item .operate.hide {
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.ant-menu-item:hover .operate.hide {
+  opacity: 1;
+}
+
+/* 侧边栏滚动条样式 */
+.ant-layout-sider {
+  scrollbar-width: thin;
+}
+
+.ant-layout-sider::-webkit-scrollbar {
+  width: 6px;
+}
+
+.ant-layout-sider::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.3);
+  border-radius: 3px;
+}
