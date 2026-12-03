@@ -4,14 +4,20 @@ import {main} from '../models';
 
 export function AddConfig(arg1:main.Config):Promise<void>;
 
+export function CheckSudoersStatus():Promise<Record<string, any>>;
+
 export function DelConfig(arg1:string):Promise<void>;
 
 export function GetConfig():Promise<Array<main.Config>>;
 
 export function GetHosts():Promise<string>;
 
+export function GetSudoersCommand():Promise<string>;
+
 export function NeedsSudoPassword():Promise<boolean>;
 
 export function SetSudoPassword(arg1:string):Promise<void>;
+
+export function SetupSudoers():Promise<void>;
 
 export function UpdateConfig(arg1:main.Config):Promise<void>;

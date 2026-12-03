@@ -50,3 +50,7 @@ export function CheckSudoersStatus(): Promise<SudoersStatus> {
 export function GetSudoersCommand(): Promise<string> {
   return (window as any).go.main.App.GetSudoersCommand();
 }
+
+export function SetupSudoers(): Promise<void> {
+  return (window as any).go.main.App.SetupSudoers();
+}

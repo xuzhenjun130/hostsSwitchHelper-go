@@ -6,6 +6,10 @@ export function AddConfig(arg1) {
   return window['go']['main']['App']['AddConfig'](arg1);
 }
 
+export function CheckSudoersStatus() {
+  return window['go']['main']['App']['CheckSudoersStatus']();
+}
+
 export function DelConfig(arg1) {
   return window['go']['main']['App']['DelConfig'](arg1);
 }
@@ -18,12 +22,20 @@ export function GetHosts() {
   return window['go']['main']['App']['GetHosts']();
 }
 
+export function GetSudoersCommand() {
+  return window['go']['main']['App']['GetSudoersCommand']();
+}
+
 export function NeedsSudoPassword() {
   return window['go']['main']['App']['NeedsSudoPassword']();
 }
 
 export function SetSudoPassword(arg1) {
   return window['go']['main']['App']['SetSudoPassword'](arg1);
+}
+
+export function SetupSudoers() {
+  return window['go']['main']['App']['SetupSudoers']();
 }
 
 export function UpdateConfig(arg1) {

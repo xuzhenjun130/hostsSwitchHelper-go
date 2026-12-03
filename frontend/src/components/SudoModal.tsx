@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Modal, Input, message, Button, Typography, Space, Alert } from 'antd';
 import { CopyOutlined, CheckCircleOutlined } from '@ant-design/icons';
-import { NeedsSudoPassword, SetSudoPassword, CheckSudoersStatus } from '../wailsjs/go/main/App';
+import { NeedsSudoPassword, SetSudoPassword, CheckSudoersStatus, SetupSudoers } from '../wailsjs/go/main/App';
 
 const { Text, Paragraph } = Typography;
 
@@ -16,6 +16,7 @@ const SudoModal: React.FC<SudoModalProps> = ({ onSuccess }) => {
   const [showSetup, setShowSetup] = useState(false);
   const [sudoersCommand, setSudoersCommand] = useState('');
   const [copied, setCopied] = useState(false);
+  const [setupLoading, setSetupLoading] = useState(false);
 
   useEffect(() => {
     NeedsSudoPassword().then((needs) => {
@@ -45,6 +46,27 @@ const SudoModal: React.FC<SudoModalProps> = ({ onSuccess }) => {
       message.error('sudo密码不正确，请重新输入');
     } finally {
       setLoading(false);
+    }
+  };
+
+  // 一键配置：弹出系统管理员授权框，失败时回退到手动配置
+  const handleSetup = async () => {
+    setSetupLoading(true);
+    try {
+      await SetupSudoers();
+      message.success('配置成功！已启用免密码模式');
+      setVisible(false);
+      onSuccess();
+    } catch (err) {
+      const msg = String(err);
+      if (msg.includes('已取消')) {
+        message.info('已取消授权');
+      } else {
+        message.warning('自动配置失败，请手动配置');
+        setShowSetup(true);
+      }
+    } finally {
+      setSetupLoading(false);
     }
   };
 
@@ -79,9 +101,13 @@ const SudoModal: React.FC<SudoModalProps> = ({ onSuccess }) => {
       width={520}
       footer={
         <Space>
-          <Button onClick={() => setShowSetup(!showSetup)}>
-            {showSetup ? '返回密码输入' : '配置免密码'}
-          </Button>
+          {showSetup ? (
+            <Button onClick={() => setShowSetup(false)}>返回密码输入</Button>
+          ) : (
+            <Button loading={setupLoading} onClick={handleSetup}>
+              一键配置免密码
+            </Button>
+          )}
           <Button type="primary" loading={loading} onClick={showSetup ? handleCheckConfig : handleOk}>
             {showSetup ? '检查配置' : '确定'}
           </Button>
@@ -98,7 +124,7 @@ const SudoModal: React.FC<SudoModalProps> = ({ onSuccess }) => {
             onPressEnter={handleOk}
           />
           <p style={{ marginTop: 12, color: '#888', fontSize: 12 }}>
-            提示：点击下方"配置免密码"可一次性配置，以后无需再输入密码
+            提示：点击下方"一键配置免密码"，在系统弹窗中输入一次密码，以后启动无需再输入
           </p>
         </>
       ) : (

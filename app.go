@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	log "github.com/sirupsen/logrus"
 )
@@ -64,10 +66,10 @@ func (a *App) SetSudoPassword(pwd string) error {
 		return nil
 	}
 
-	// 验证密码
-	cmd := "echo '" + pwd + "' | sudo -S ls"
-	_, err := exec.Command("bash", "-c", cmd).Output()
-	if err != nil {
+	// 验证密码：通过 stdin 传入，避免密码中的特殊字符破坏 shell 命令
+	cmd := exec.Command("sudo", "-S", "-k", "-p", "", "true")
+	cmd.Stdin = strings.NewReader(pwd + "\n")
+	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("sudo密码不正确")
 	}
 	a.sudoPwd = pwd
@@ -83,21 +85,58 @@ func (a *App) NeedsSudoPassword() bool {
 }
 
 // checkSudoersConfigured 检查是否已配置 sudoers 免密码
+// 使用 sudo -n -l <cmd> 仅检查权限而不实际执行命令
 func (a *App) checkSudoersConfigured() bool {
-	hostsPath := a.getHostsPath()
-	testCmd := fmt.Sprintf("sudo -n cp /dev/null /dev/null && sudo -n test -w %s 2>/dev/null || sudo -n cp %s %s 2>/dev/null", hostsPath, hostsPath, hostsPath)
-	err := exec.Command("bash", "-c", testCmd).Run()
+	err := exec.Command("sudo", "-n", "-l", "/bin/cp", a.getRealPath("tmp.log"), a.getHostsPath()).Run()
 	return err == nil
 }
 
-// GetSudoersCommand 获取配置 sudoers 的命令
-func (a *App) GetSudoersCommand() string {
-	user := os.Getenv("USER")
-	if user == "" {
-		user = "YOUR_USERNAME"
+// sudoersRule 返回免密码规则内容
+func (a *App) sudoersRule() string {
+	name := os.Getenv("USER")
+	if u, err := user.Current(); err == nil {
+		name = u.Username
 	}
-	hostsPath := a.getHostsPath()
-	return fmt.Sprintf(`echo '%s ALL=(ALL) NOPASSWD: /bin/cp * %s' | sudo tee /etc/sudoers.d/hosts-helper`, user, hostsPath)
+	if name == "" {
+		name = "YOUR_USERNAME"
+	}
+	return fmt.Sprintf("%s ALL=(ALL) NOPASSWD: /bin/cp * %s", name, a.getHostsPath())
+}
+
+// GetSudoersCommand 获取配置 sudoers 的命令（手动配置用）
+func (a *App) GetSudoersCommand() string {
+	return fmt.Sprintf(`echo '%s' | sudo tee /etc/sudoers.d/hosts-helper && sudo chmod 440 /etc/sudoers.d/hosts-helper`, a.sudoersRule())
+}
+
+// SetupSudoers 一键配置免密码（macOS 弹出系统管理员授权框）
+func (a *App) SetupSudoers() error {
+	if runtime.GOOS != "darwin" {
+		return fmt.Errorf("当前系统不支持一键配置，请在终端手动执行命令")
+	}
+
+	tmp := a.getRealPath("sudoers.tmp")
+	if err := os.WriteFile(tmp, []byte(a.sudoersRule()+"\n"), 0644); err != nil {
+		return err
+	}
+	defer os.Remove(tmp)
+
+	// 先用 visudo 校验语法，再以 root:wheel 0440 安装，避免写坏 sudoers
+	shell := fmt.Sprintf("/usr/sbin/visudo -cf '%s' && /usr/bin/install -m 0440 -o root -g wheel '%s' /etc/sudoers.d/hosts-helper", tmp, tmp)
+	script := fmt.Sprintf(`do shell script "%s" with prompt "Hosts切换助手需要配置免密码修改hosts文件" with administrator privileges`, shell)
+	out, err := exec.Command("osascript", "-e", script).CombinedOutput()
+	if err != nil {
+		log.Error("配置sudoers失败:" + string(out))
+		if strings.Contains(string(out), "-128") {
+			return fmt.Errorf("已取消授权")
+		}
+		return fmt.Errorf("配置失败: %s", strings.TrimSpace(string(out)))
+	}
+
+	a.sudoConfigured = a.checkSudoersConfigured()
+	if !a.sudoConfigured {
+		return fmt.Errorf("配置已写入，但检测未通过")
+	}
+	return nil
 }
 
 // CheckSudoersStatus 检查 sudoers 配置状态
@@ -208,13 +247,14 @@ func (a *App) saveConfig(configs []Config) error {
 	} else {
 		tmpFile := a.getRealPath("tmp.log")
 		os.WriteFile(tmpFile, []byte(hosts), 0644)
-		var cmd string
+		var cmd *exec.Cmd
 		if a.sudoConfigured {
-			cmd = "sudo -n cp '" + tmpFile + "' " + hostsPath
+			cmd = exec.Command("sudo", "-n", "/bin/cp", tmpFile, hostsPath)
 		} else {
-			cmd = "echo '" + a.sudoPwd + "' | sudo -S cp '" + tmpFile + "' " + hostsPath
+			cmd = exec.Command("sudo", "-S", "-p", "", "/bin/cp", tmpFile, hostsPath)
+			cmd.Stdin = strings.NewReader(a.sudoPwd + "\n")
 		}
-		err := exec.Command("bash", "-c", cmd).Run()
+		err := cmd.Run()
 		if err != nil {
 			log.Error("保存hosts文件失败:" + err.Error())
 			return err
